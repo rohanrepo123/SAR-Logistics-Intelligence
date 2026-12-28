@@ -2,6 +2,7 @@
   "name": "sar-operations",
   "private": true,
   "scripts": {
+    "test:browser": "node tests/enquiries.mjs",
     "build": "tsc --noEmit && vite build",
     "dev": "vite"
   },
@@ -15,6 +16,7 @@
     "@tailwindcss/vite": "^4.1.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "playwright-core": "^1.66.1",
     "prettier": "^3.10.3",
     "tailwindcss": "^4.1.0",
     "typescript": "^5.8.3",
