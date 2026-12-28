@@ -9,3 +9,7 @@ data_quality_report.md
 .venv/
 __pycache__/
 .env
+node_modules/
+dist/
+*.sqlite*
+.env.*
