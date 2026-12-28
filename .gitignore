@@ -1,0 +1,9 @@
+.local/
+*.xlsx
+*.csv
+*.pdf
+outputs/
+.ipynb_checkpoints/
+.venv/
+__pycache__/
+.env
