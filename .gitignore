@@ -3,6 +3,8 @@
 *.csv
 *.pdf
 outputs/
+data_quality_report.md
+.pytest_cache/
 .ipynb_checkpoints/
 .venv/
 __pycache__/
