@@ -1,5 +1,27 @@
 # Shipment data preparation
 
+## Local operations app
+
+The verified snapshot belongs in outputs/phase2. To create it for the first time, follow the workbook instructions below. Use SAR_DATA to select a different snapshot directory. Restart the API after a snapshot change.
+
+The current D: installation already has the frontend build and local API dependencies. From D:\SAR in PowerShell, start the app and open http://127.0.0.1:8000.
+
+```powershell
+$env:PYTHONNOUSERSITE = '1'
+$env:PYTHONPATH = 'D:\SAR\.local\api'
+$env:PATH = 'D:\Anaconda;D:\Anaconda\Library\bin;D:\Anaconda\Scripts;' + $env:PATH
+$env:TEMP = $env:TMP = 'D:\SAR\.local\tmp'
+D:\Anaconda\python.exe -B -m uvicorn api.main:app --host 127.0.0.1 --port 8000
+```
+
+For a fresh setup, install requirements-api.txt into a project Python environment and use that interpreter. Build the static UI from web with Node 22.12+ and pnpm using `pnpm install --frozen-lockfile` and `pnpm build`. FastAPI serves web/dist and the API together. For UI development, `pnpm dev` proxies API requests to port 8000.
+
+The dashboard calculates margin from summed gross profit and revenue. Month filters use shipment dates. Unresolved dates stay in total KPIs, with a separate filter for review. Zone labels come from the workbook. The data quality page reconciles the full source workbook independently of the current selection.
+
+Enquiries persist in .local/crm.sqlite3 by default. SAR_DB overrides that path. Open follow-ups use India time and exclude Won and Lost. This local version shares a single enquiry list. For production I would use Supabase PostgreSQL with a server-side DATABASE_URL and a restricted database role. The PostgreSQL adapter creates the table and enables row-level security. Before multi-user use, add Supabase Auth, store a verified owner ID, enforce ownership on reads and writes, and test isolation with two accounts. The current endpoints have no login. Keep the app on loopback while using private data.
+
+## Prepare the snapshot
+
 Run from D:\SAR in PowerShell. The local Anaconda environment already contains the packages in requirements-test.txt. The command reads the original workbook and writes a new snapshot. Choose a fresh destination for each run. The pipeline rejects an existing destination and publishes the directory only after reloading and checking the CSVs.
 
 ```powershell
