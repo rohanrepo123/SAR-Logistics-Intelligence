@@ -82,7 +82,10 @@ class EnquiryTests(unittest.TestCase):
 )
 class SnapshotTests(unittest.TestCase):
     def test_totals(self):
-        with TestClient(app) as client:
+        with patch.dict(
+            os.environ, {"SAR_REVIEW_PASSWORD": "local-check-only-example"}
+        ), TestClient(app) as client:
+            client.auth = ("reviewer", "local-check-only-example")
             response = client.get("/api/jobs")
             self.assertEqual(response.status_code, 200)
             data = response.json()

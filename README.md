@@ -52,7 +52,7 @@ For a fresh setup, install requirements-api.txt into a project Python environmen
 
 The dashboard calculates margin from summed gross profit and revenue. Month filters use booking dates. Unresolved dates stay in total KPIs, with a separate filter for review. Zone labels come from the workbook. The data quality page reconciles the full source workbook independently of the current selection.
 
-Enquiries persist in .local/crm.sqlite3 by default. SAR_DB overrides that path. Open follow-ups use India time and exclude Won and Lost. This local version shares a single enquiry list. For production I would use Supabase PostgreSQL with a server-side DATABASE_URL and a restricted database role. The PostgreSQL adapter creates the table and enables row-level security. Before multi-user use, add Supabase Auth, store a verified owner ID, enforce ownership on reads and writes, and test isolation with two accounts. The current endpoints have no login. Keep the app on loopback while using private data.
+Enquiries persist in .local/crm.sqlite3 by default. SAR_DB overrides that path. Open follow-ups use India time and exclude Won and Lost. This local version shares a single enquiry list. For production I would use Supabase PostgreSQL with a server-side DATABASE_URL and a restricted database role. The PostgreSQL adapter creates the table and enables row-level security. Before multi-user use, add Supabase Auth, store a verified owner ID, enforce ownership on reads and writes, and test isolation with two accounts. The review build can require one shared browser sign-in for both the site and API. Set SAR_REVIEW_PASSWORD on the server and use the username reviewer over HTTPS. Use synthetic contact details in the shared enquiry list. See [reviewer setup](DEPLOYMENT.md) for the access boundary and restart checks.
 
 ## Earlier shipment regression fixture
 
@@ -87,7 +87,7 @@ $env:XDG_CACHE_HOME = 'D:\SAR\.local\cache'
 D:\Anaconda\python.exe -B -m unittest discover -s tests -v
 ```
 
-Install requirements-test.txt for the full suite. Set SAR_DATA to the job snapshot directory for the API totals check. With both workbooks and the job snapshot available the suite runs 16 tests. For a synthetic-only run, leave SAR_WORKBOOK, SAR_JOBS_WORKBOOK and SAR_DATA unset. The notebook assumes a D: working directory and Python kernel.
+Install requirements-test.txt for the full suite. Set SAR_DATA to the job snapshot directory for the API totals check. With both workbooks and the job snapshot available the suite runs 19 tests. For a synthetic-only run, leave SAR_WORKBOOK, SAR_JOBS_WORKBOOK and SAR_DATA unset. The notebook assumes a D: working directory and Python kernel.
 
 ## Browser check
 

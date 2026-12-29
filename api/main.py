@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from . import crm
+from .access import review_password, reviewer_access
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -84,6 +85,7 @@ def snapshot(folder):
 
 @asynccontextmanager
 async def lifespan(app):
+    app.state.review_password = review_password()
     app.state.snapshot = snapshot(
         Path(os.getenv("SAR_DATA", ROOT / "outputs" / "jobs-v1"))
     )
@@ -92,7 +94,13 @@ async def lifespan(app):
 
 
 app = FastAPI(title="SAR Operations", lifespan=lifespan)
+app.middleware("http")(reviewer_access)
 app.include_router(crm.router)
+
+
+@app.get("/healthz", include_in_schema=False)
+def health():
+    return {"status": "ok"}
 
 
 @app.get("/api/jobs")

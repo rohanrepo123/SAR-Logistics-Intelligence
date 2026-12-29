@@ -1,16 +1,21 @@
-# Release checklist for the assignment
+# Private reviewer deployment
 
-## Decide what the reviewer may see
+## Access
 
-The browser receives all shipment rows from /api/jobs, including customer and rep names. An unlisted link still gives access to anyone who has it. The private snapshot and credentials stay outside Git. Confirm the permitted audience before providing a hosted snapshot. For a private review, apply access controls to both the frontend and the API. For a public demonstration, agree on an approved release dataset and label the scope in the app.
+FastAPI serves web/dist and /api on the same origin. This keeps the browser sign-in in front of both the UI and every data endpoint. The review build uses one shared username, `reviewer`. Set SAR_REVIEW_PASSWORD to a unique high-entropy ASCII secret of at least 16 characters in the host's secret settings. Deliver it separately to the reviewer. Use HTTPS. Keep passwords out of URLs, browser build settings, logs and Git.
 
-## Prepare the three services
+With SAR_HOSTED=1 or RENDER set, startup fails without a password. With no password in development, only loopback requests are allowed. The public /healthz endpoint returns a status only. A shared preview login gives access to the same enquiry list. Use test contact details. Rotate the secret and restart the service at the end of the review.
 
-1. **Supabase PostgreSQL.** Provision a dedicated database or schema for the review. Put the PostgreSQL connection string in the API service's DATABASE_URL secret. The current startup code creates sar_enquiries and enables row-level security. Its database role needs the corresponding table creation and ownership privileges. The app currently uses one shared list. Enabling database RLS alone cannot distinguish salespeople using a shared server connection.
-2. **Render API.** Use the repository root with Python 3.13. Install dependencies with `python -m pip install -r requirements-api.txt`. Supply the approved snapshot privately and set SAR_DATA to its directory. The API reads jobs_working.csv, financial_impact_inr.csv, excluded_duplicates.csv, job_exceptions.csv, job_quality.md at startup. Use `python -m uvicorn api.main:app --host 0.0.0.0 --port $PORT`. A missing or mismatched snapshot can prevent startup. Verify the first query reads the expected database after a restart.
-3. **Vercel frontend.** Set the root to web, install with `pnpm install --frozen-lockfile`, build with `pnpm build` and serve dist. Proxy /api/:path* to the actual Render HTTPS origin with the same path. The browser requests relative URLs. Verify GET, POST and PATCH through the reviewer URL. Keep database credentials server-side.
+## Single-service release
+
+1. Confirm the assignment owner's permission to host the release dataset. The browser can read customer and sales names. Use a private mount at SAR_DATA containing jobs_working.csv, financial_impact_inr.csv, excluded_duplicates.csv, job_exceptions.csv, job_quality.md. The private files must exist before startup. Keep them out of web/dist.
+2. Use the repository root. For a container host, build the checked-in Dockerfile. Set SAR_HOSTED=1, SAR_REVIEW_PASSWORD and SAR_DATA. The image uses port 8000 by default and reads /private/jobs. Run as UID 10001 with read access to the approved files and write access to the database volume if using SQLite. Use /healthz to check startup. The server verifies GP and row counts when it loads the snapshot.
+3. For PostgreSQL, set DATABASE_URL in the server secret store to the dedicated review database. The adapter creates sar_enquiries and enables row-level security. The current connection needs table creation and ownership privileges. For the SQLite option set SAR_DB on a writable persistent volume. A temporary instance filesystem will lose enquiries across redeployments.
+4. Use one HTTPS origin for the app and API. For a split frontend release, the client uses relative /api calls. Proxy them to the protected backend and verify both origins. A frontend-only restriction leaves the direct API reachable.
 
 ## Verify the live build
+
+- Check that an anonymous request to /api/jobs, /api/enquiries and / returns HTTP 401. Confirm that the browser prompts for reviewer credentials and renders all three pages after sign-in.
 
 - Open the reviewer link in a fresh browser. Confirm that the expected access policy applies to the site and direct API requests.
 - Compare revenue, cost, GP and shipment counts to the **approved** financial summary. Check the unresolved month and one filter combination. Download the filtered CSV and reconcile it with the table.
@@ -20,4 +25,4 @@ The browser receives all shipment rows from /api/jobs, including customer and re
 
 ## Evidence available locally
 
-The private workbook suite passed 16 Python tests, including notebook equivalence and API totals. Chrome checks covered the dashboard, exceptions, export, quality page and enquiry tracker. The restart test used SQLite. PostgreSQL persistence, hosted routing and remote access controls require live verification.
+The private workbook suite passed 19 Python tests, including notebook equivalence and API totals. Access tests rejected anonymous requests for the dashboard and APIs. Chrome signed in with a temporary reviewer password. Browser checks covered the dashboard, exceptions, export, quality page and enquiry tracker. The restart test used a separate SQLite file. The Docker image still needs a build check. PostgreSQL persistence, hosted routing and remote access controls require live verification.

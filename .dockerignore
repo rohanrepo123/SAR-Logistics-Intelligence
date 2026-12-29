@@ -1,0 +1,17 @@
+**
+!api/
+!api/*.py
+!requirements.txt
+!requirements-api.txt
+!web/
+!web/package.json
+!web/pnpm-lock.yaml
+!web/index.html
+!web/tsconfig.json
+!web/vite.config.ts
+!web/public/
+!web/public/*.svg
+!web/src/
+!web/src/*.tsx
+!web/src/*.ts
+!web/src/*.css

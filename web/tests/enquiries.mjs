@@ -1,6 +1,7 @@
 // Exercise the compiled app using a disposable CRM file, including an API restart.
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync } from "node:fs";
@@ -14,6 +15,7 @@ mkdirSync(local, { recursive: true });
 const temp = mkdtempSync(join(local, "browser-check-"));
 const env = {
   ...process.env,
+  SAR_REVIEW_PASSWORD: randomUUID(),
   TEMP: temp,
   TMP: temp,
   TMPDIR: temp,
@@ -61,7 +63,8 @@ async function stop() {
 try {
   const address = await start();
   browser = await chromium.launch({ channel: "chrome", headless: true, env });
-  const page = await browser.newPage();
+  const httpCredentials = {username:"reviewer", password:env.SAR_REVIEW_PASSWORD};
+  const page = await browser.newPage({httpCredentials});
   page.setDefaultTimeout(6000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -184,6 +187,7 @@ try {
   await page.close();
   await stop();
   const fresh = await browser.newPage({
+    httpCredentials,
     viewport: { width: 390, height: 844 },
   });
   await fresh.goto(await start());
