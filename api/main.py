@@ -6,10 +6,10 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pandas as pd
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 
-from . import crm
+from . import crm, release
 from .access import review_password, reviewer_access
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -86,9 +86,9 @@ def snapshot(folder):
     }
 
 
-def load_snapshot():
+def load_snapshot(packed=None):
     # Hosted previews can use a private copy of the reconciled API response.
-    if packed := os.getenv("SAR_SNAPSHOT"):
+    if packed or (packed := os.getenv("SAR_SNAPSHOT")):
         payload = gzip.decompress(base64.b64decode(packed, validate=True))
         data = json.loads(payload)
         rows = pd.DataFrame(data["rows"], dtype=object).to_dict("records")
@@ -113,8 +113,13 @@ def load_snapshot():
 @asynccontextmanager
 async def lifespan(app):
     app.state.review_password = review_password()
-    app.state.snapshot = load_snapshot()
     crm.initialize()
+    app.state.release_id = os.getenv("SAR_RELEASE_SHA256")
+    if app.state.release_id:
+        packed = release.restore(app.state.release_id)
+        app.state.snapshot = load_snapshot(packed) if packed else None
+    else:
+        app.state.snapshot = load_snapshot()
     yield
 
 
@@ -130,7 +135,30 @@ def health():
 
 @app.get("/api/jobs")
 def jobs():
+    if app.state.snapshot is None:
+        raise HTTPException(503, "Waiting for private job data")
     return app.state.snapshot
+
+
+@app.put("/internal/release", include_in_schema=False)
+async def publish(request: Request):
+    expected = app.state.release_id
+    if not expected or app.state.snapshot is not None:
+        raise HTTPException(409, "No pending release")
+    data = bytearray()
+    async for block in request.stream():
+        if len(data) + len(block) > 120000:
+            raise HTTPException(413, "Invalid release size")
+        data.extend(block)
+    if not release.matches(data, expected):
+        raise HTTPException(403, "Release mismatch")
+    packed = data.decode("ascii")
+    prepared = load_snapshot(packed)
+    from starlette.concurrency import run_in_threadpool
+
+    await run_in_threadpool(release.persist, expected, packed)
+    app.state.snapshot = prepared
+    return {"jobs": len(prepared["rows"])}
 
 
 if (ROOT / "web/dist/index.html").exists():

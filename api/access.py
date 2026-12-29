@@ -22,6 +22,10 @@ def review_password():
 async def reviewer_access(request: Request, call_next):
     if request.url.path == "/healthz":
         return await call_next(request)
+    if request.method == "PUT" and request.url.path == "/internal/release":
+        # The release handler accepts only bytes pre-approved by the operator.
+        # No read, overwrite or list operations are available on this route.
+        return await call_next(request)
 
     password = request.app.state.review_password
     if password:

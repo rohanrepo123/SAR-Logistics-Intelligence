@@ -13,8 +13,8 @@ services:
           name: sar-operations-review
           property: connectionString
       - key: SAR_REVIEW_PASSWORD
-        sync: false
-      - key: SAR_SNAPSHOT
+        generateValue: true
+      - key: SAR_RELEASE_SHA256
         sync: false
 
 databases:

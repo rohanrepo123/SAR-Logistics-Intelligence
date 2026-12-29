@@ -8,7 +8,7 @@ With SAR_HOSTED=1 or RENDER set, startup fails without a password. With no passw
 
 ## Render reviewer preview
 
-The Blueprint deploys one web service and a private PostgreSQL database. SAR_SNAPSHOT is a private Render environment value. It contains the reconciled dashboard response in compressed column order. Treat it like the workbook. Base64 and gzip are reversible. Keep it out of frontend builds, Git, logs and messages. The API checks financial totals and refuses to serve a broken release. The local SAR_DATA folder remains the default for development.
+The Blueprint deploys one web service and a private PostgreSQL database. Keep the generated SAR_REVIEW_PASSWORD in Render. For a release run `python -m api.publish outputs/jobs-v1` locally and enter only its SHA-256 fingerprint in SAR_RELEASE_SHA256. Verify the protected HTTPS service address in the Render dashboard. Run `python -m api.publish outputs/jobs-v1 --origin https://YOUR-SERVICE.onrender.com` with that origin. The command checks for anonymous denial and transfers the reconciled API response directly over HTTPS. The service rejects any other payload and locks the import after the first write. It reloads the exact release from the database on startup. The private workbook stays on the local drive.
 
 For the single shared preview, keep automatic deployments off. Check the proposed Git commit before approving any revision because a new build can access service environment values. The Free database has a 30-day lifetime. Save needed CRM data or change plans before it expires.
 
@@ -31,4 +31,4 @@ For the single shared preview, keep automatic deployments off. Check the propose
 
 ## Evidence available locally
 
-The private workbook suite passed 19 Python tests, including notebook equivalence and API totals. Access tests rejected anonymous requests for the dashboard and APIs. Chrome signed in with a temporary reviewer password. Browser checks covered the dashboard, exceptions, export, quality page and enquiry tracker. The restart test used a separate SQLite file. The Docker image still needs a build check. PostgreSQL persistence, hosted routing and remote access controls require live verification.
+The private workbook suite passed 19 Python tests before deployment preparation. Four API tests passed in the release check, including a protected snapshot restart, including notebook equivalence and API totals. Access tests rejected anonymous requests for the dashboard and APIs. Chrome signed in with a temporary reviewer password. Browser checks covered the dashboard, exceptions, export, quality page and enquiry tracker. The restart test used a separate SQLite file. The Docker image still needs a build check. PostgreSQL persistence, hosted routing and remote access controls require live verification.

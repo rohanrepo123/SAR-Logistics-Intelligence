@@ -82,6 +82,36 @@ class EnquiryTests(unittest.TestCase):
     os.getenv("SAR_DATA"), "Set SAR_DATA to verify the private job snapshot"
 )
 class SnapshotTests(unittest.TestCase):
+    def test_private_release(self):
+        from hashlib import sha256
+
+        blob = pack(Path(os.environ["SAR_DATA"])).encode("ascii")
+        with TemporaryDirectory(dir=Path.cwd()) as directory, patch.dict(
+            os.environ,
+            {
+                "SAR_REVIEW_PASSWORD": "local-check-only-example",
+                "SAR_RELEASE_SHA256": sha256(blob).hexdigest(),
+                "DATABASE_URL": "",
+                "SAR_DB": str(Path(directory) / "test.sqlite3"),
+            },
+        ):
+            with TestClient(app) as client:
+                self.assertEqual(client.get("/healthz").status_code, 200)
+                self.assertEqual(client.get("/api/jobs").status_code, 401)
+                self.assertEqual(
+                    client.put("/internal/release", content=b"wrong").status_code, 403
+                )
+                self.assertEqual(
+                    client.put("/internal/release", content=blob).json(), {"jobs": 1385}
+                )
+                self.assertEqual(
+                    client.put("/internal/release", content=blob).status_code, 409
+                )
+                self.assertEqual(client.get("/api/jobs").status_code, 401)
+            with TestClient(app) as restarted:
+                restarted.auth = ("reviewer", "local-check-only-example")
+                self.assertEqual(len(restarted.get("/api/jobs").json()["rows"]), 1385)
+
     def test_totals(self):
         with patch.dict(
             os.environ, {"SAR_REVIEW_PASSWORD": "local-check-only-example"}
