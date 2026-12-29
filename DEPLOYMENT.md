@@ -6,7 +6,13 @@ FastAPI serves web/dist and /api on the same origin. This keeps the browser sign
 
 With SAR_HOSTED=1 or RENDER set, startup fails without a password. With no password in development, only loopback requests are allowed. The public /healthz endpoint returns a status only. A shared preview login gives access to the same enquiry list. Use test contact details. Rotate the secret and restart the service at the end of the review.
 
-## Single-service release
+## Render reviewer preview
+
+The Blueprint deploys one web service and a private PostgreSQL database. SAR_SNAPSHOT is a private Render environment value. It contains the reconciled dashboard response in compressed column order. Treat it like the workbook. Base64 and gzip are reversible. Keep it out of frontend builds, Git, logs and messages. The API checks financial totals and refuses to serve a broken release. The local SAR_DATA folder remains the default for development.
+
+For the single shared preview, keep automatic deployments off. Check the proposed Git commit before approving any revision because a new build can access service environment values. The Free database has a 30-day lifetime. Save needed CRM data or change plans before it expires.
+
+## Alternative private file mount
 
 1. Confirm the assignment owner's permission to host the release dataset. The browser can read customer and sales names. Use a private mount at SAR_DATA containing jobs_working.csv, financial_impact_inr.csv, excluded_duplicates.csv, job_exceptions.csv, job_quality.md. The private files must exist before startup. Keep them out of web/dist.
 2. Use the repository root. For a container host, build the checked-in Dockerfile. Set SAR_HOSTED=1, SAR_REVIEW_PASSWORD and SAR_DATA. The image uses port 8000 by default and reads /private/jobs. Run as UID 10001 with read access to the approved files and write access to the database volume if using SQLite. Use /healthz to check startup. The server verifies GP and row counts when it loads the snapshot.

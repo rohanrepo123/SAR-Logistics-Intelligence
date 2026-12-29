@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from api import crm
 from api.main import app
+from api.release import pack
 
 
 class EnquiryTests(unittest.TestCase):
@@ -89,6 +90,11 @@ class SnapshotTests(unittest.TestCase):
             response = client.get("/api/jobs")
             self.assertEqual(response.status_code, 200)
             data = response.json()
+            packed = pack(Path(os.environ["SAR_DATA"]))
+            with patch("api.main.os.getenv", return_value=packed):
+                from api.main import load_snapshot
+
+                self.assertEqual(load_snapshot(), data)
             rows = data["rows"]
             self.assertEqual(len(rows), 1385)
             self.assertEqual(sum(r["revenue_paise"] for r in rows), 36135415941)

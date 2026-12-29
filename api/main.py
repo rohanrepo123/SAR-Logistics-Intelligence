@@ -1,3 +1,6 @@
+import base64
+import gzip
+import json
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -83,12 +86,34 @@ def snapshot(folder):
     }
 
 
+def load_snapshot():
+    # Hosted previews can use a private copy of the reconciled API response.
+    if packed := os.getenv("SAR_SNAPSHOT"):
+        payload = gzip.decompress(base64.b64decode(packed, validate=True))
+        data = json.loads(payload)
+        rows = pd.DataFrame(data["rows"], dtype=object).to_dict("records")
+        data["rows"] = rows
+        totals = data["summary"][-1]
+        if (
+            not data["issues"]
+            or len(rows) != totals["jobs"]
+            or len({row["job_no"] for row in rows}) != len(rows)
+            or any(r["revenue_paise"] - r["cost_paise"] != r["gp_paise"] for r in rows)
+        ):
+            raise ValueError("Invalid hosted job snapshot")
+        for key in ("revenue", "cost", "gp"):
+            if sum(r[key + "_paise"] for r in rows) != round(
+                totals[key + "_inr"] * 100
+            ):
+                raise ValueError("Hosted totals do not reconcile")
+        return data
+    return snapshot(Path(os.getenv("SAR_DATA", ROOT / "outputs" / "jobs-v1")))
+
+
 @asynccontextmanager
 async def lifespan(app):
     app.state.review_password = review_password()
-    app.state.snapshot = snapshot(
-        Path(os.getenv("SAR_DATA", ROOT / "outputs" / "jobs-v1"))
-    )
+    app.state.snapshot = load_snapshot()
     crm.initialize()
     yield
 
