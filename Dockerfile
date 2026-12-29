@@ -1,7 +1,7 @@
 FROM node:22-bookworm-slim AS build
 WORKDIR /app/web
 COPY web/package.json web/pnpm-lock.yaml ./
-RUN npm install -g pnpm@11.25.0 && pnpm install --frozen-lockfile
+RUN npm install -g pnpm@11.25.0 && pnpm install --frozen-lockfile --ignore-scripts
 COPY web/ ./
 RUN pnpm build
 
