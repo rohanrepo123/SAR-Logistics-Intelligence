@@ -29,6 +29,8 @@ For the single shared preview, keep automatic deployments off. Check the propose
 - Use sample enquiries only. Check yesterday, today and tomorrow in India time. Confirm Won and Lost leave open follow-ups. Revisit after a restart and check that the stages persist.
 - Record the live URL and release commit. Share the repository with the reviewer if it is private. Include the README and AI log links in the submission and verify the recipient and deadline from the original invitation.
 
-## Evidence available locally
+## Verification
 
-The private workbook suite passed 19 Python tests before deployment preparation. Four API tests passed in the release check, including a protected snapshot restart, including notebook equivalence and API totals. Access tests rejected anonymous requests for the dashboard and APIs. Chrome signed in with a temporary reviewer password. Browser checks covered the dashboard, exceptions, export, quality page and enquiry tracker. The restart test used a separate SQLite file. The Docker image still needs a build check. PostgreSQL persistence, hosted routing and remote access controls require live verification.
+All 20 Python tests passed locally, including independent notebook checks, protected snapshot import and restart. Chrome verified the authenticated dashboard, filters, export, rankings, exceptions and CRM stages on a disposable SQLite file.
+
+The Render service accepted the approved 1,385-job release over HTTPS. After redeployment, /healthz returned 200, unauthenticated requests to /, /api/jobs and /api/enquiries returned 401 and the closed release route returned 409. PostgreSQL restored the released snapshot. A signed-in reviewer should still verify the hosted CRM and export using the sign-in stored in Render. The shared login is for the assignment only.

@@ -1,5 +1,9 @@
 # SAR Logistics Intelligence
 
+[Open the protected Render dashboard](https://sar-logistics-review.onrender.com) · [Data cleaning notebook](02_jobs_audit.ipynb) · [AI usage log](AI_USAGE.md)
+
+Sign in with the reviewer credentials provided separately. On a cold start, allow about a minute for the first response. Enquiries use a shared review database. Enter only fictional contact information.
+
 Use **Dashboard** to filter by booking month, zone, branch, salesperson, mode and direction. The performance table groups by zone, branch or salesperson and sorts by revenue or GP. Select **Exceptions** to inspect losses, overdue invoices and delivered jobs that need billing. CSV export follows the selected filters, record search and exception view. **Data quality** covers the whole workbook. **Enquiries** tracks sales follow-ups.
 
 ## Job dataset and financial bridge
@@ -87,7 +91,7 @@ $env:XDG_CACHE_HOME = 'D:\SAR\.local\cache'
 D:\Anaconda\python.exe -B -m unittest discover -s tests -v
 ```
 
-Install requirements-test.txt for the full suite. Set SAR_DATA to the job snapshot directory for the API totals check. With both workbooks and the job snapshot available the suite runs 19 tests. For a synthetic-only run, leave SAR_WORKBOOK, SAR_JOBS_WORKBOOK and SAR_DATA unset. The notebook assumes a D: working directory and Python kernel.
+Install requirements-test.txt for the full suite. Set SAR_DATA to the job snapshot directory for the API totals check. With both workbooks and the job snapshot available the suite runs 20 tests. For a synthetic-only run, leave SAR_WORKBOOK, SAR_JOBS_WORKBOOK and SAR_DATA unset. The notebook assumes a D: working directory and Python kernel.
 
 ## Browser check
 
