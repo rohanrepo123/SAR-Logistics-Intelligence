@@ -67,6 +67,66 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   const button = (name) => page.getByRole("button", { name, exact: true });
   await page.goto(address);
+  const metrics = page.locator(".metric strong");
+  await metrics.first().waitFor();
+  assert.deepEqual(await metrics.allTextContents(), [
+    "₹36.14 Cr",
+    "₹5.13 Cr",
+    "14.20%",
+    "1385",
+    "42.66 d",
+  ]);
+  const filters = page.locator(".filters select");
+  assert.equal(await filters.count(), 6);
+  for (const [idx, expected] of [
+    [0, 1],
+    [1, 4],
+    [2, 12],
+    [3, 30],
+    [4, 2],
+    [5, 2],
+  ]) {
+    if (idx)
+      assert.equal(
+        await filters.nth(idx).locator("option").count(),
+        expected + 1,
+      );
+    await filters.nth(idx).selectOption(idx ? { index: 1 } : "Unresolved");
+    assert(Number(await metrics.nth(3).innerText()) < 1385);
+    if (!idx) assert.equal(await metrics.nth(3).innerText(), "1");
+    await button("Reset").click();
+  }
+  const ranking = page.getByLabel("Group performance by");
+  for (const dimension of ["branch", "zone", "salesperson"]) {
+    await ranking.selectOption(dimension);
+    assert.equal(
+      await page.locator("table").first().locator("tbody tr").count(),
+      { branch: 12, zone: 4, salesperson: 30 }[dimension],
+    );
+  }
+  await button("Exceptions (209)").click();
+  for (const count of [20, 175, 18]) {
+    await page
+      .locator("button[aria-pressed]")
+      .filter({ hasText: "(" + count + ")" })
+      .click();
+    assert.equal(
+      await page.locator("table").last().locator("tbody tr").count(),
+      count,
+    );
+  }
+  const csv = page.waitForEvent("download");
+  await button("Export CSV").click();
+  const chunks = [];
+  for await (const chunk of await (await csv).createReadStream())
+    chunks.push(chunk);
+  assert.equal(Buffer.concat(chunks).toString().trim().split("\n").length, 19);
+  await button("Data quality").click();
+  await page.locator("details summary").first().click();
+  assert.equal(await page.locator("details").count(), 15);
+  console.log(
+    "PASS: five freight KPIs, six filters, rankings, all three exception views, CSV and quality report",
+  );
   await button("Enquiries").click();
   const { today } = await (
     await page.request.get(address + "/api/enquiries")

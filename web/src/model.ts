@@ -1,39 +1,40 @@
-export type Shipment = {
-  shipment_id: string;
-  shipment_month: string;
+export type Job = {
+  job_no: string;
+  booking_month: string;
   zone: string;
-  sales_rep_group: string;
-  shipment_type: string;
-  tradelane: string;
-  customer_group: string;
+  branch: string;
+  salesperson: string;
+  mode: string;
+  direction: string;
+  customer: string;
+  origin: string;
+  destination: string;
   revenue_paise: number;
   cost_paise: number;
   gp_paise: number;
+  status: string;
+  invoice_date: string;
+  payment_date: string;
+  payment_days: number | null;
+  unpaid_days: number | null;
+  exceptions: string;
   review_reasons: string;
 };
 export type DataSet = {
-  textRevenue: number;
-  missingGP: number;
-  rows: Shipment[];
+  rows: Job[];
   issues: {
     issue: string;
-    source_rows: number;
-    unique_shipments: number;
+    count: number;
+    examples: string;
     decision: string;
   }[];
   summary: {
     stage: string;
-    rows: number;
+    jobs: number;
     revenue_inr: number;
     cost_inr: number;
     gp_inr: number;
     gp_pct: number | null;
-  }[];
-  examples: {
-    excel_row: number;
-    shipment_id: string;
-    issues: string;
-    included: boolean;
   }[];
 };
 export const money = (value: number) =>
@@ -52,21 +53,29 @@ export const month = (key: string) =>
       })
     : key;
 export const words = (label: string) => label.replaceAll("_", " ");
-export function totals(rows: Shipment[]) {
+export function totals(rows: Job[]) {
   const sum = (field: "revenue_paise" | "cost_paise" | "gp_paise") =>
     rows.reduce((sum, x) => sum + x[field], 0) / 100;
+  const intervals = rows.flatMap((r) =>
+    r.payment_days === null ? [] : [r.payment_days],
+  );
   const revenue = sum("revenue_paise"),
     gp = sum("gp_paise");
   return {
     count: rows.length,
+    paid: intervals.length,
+    days: intervals.length
+      ? (intervals.reduce((a, b) => a + b, 0) / intervals.length).toFixed(2) +
+        " d"
+      : "—",
     revenue,
     cost: sum("cost_paise"),
     gp,
     margin: revenue ? ((100 * gp) / revenue).toFixed(2) + "%" : "—",
   };
 }
-export function grouped(rows: Shipment[], key: keyof Shipment) {
-  const groups = new Map<string, Shipment[]>();
+export function grouped(rows: Job[], key: keyof Job) {
+  const groups = new Map<string, Job[]>();
   for (const r of rows) {
     const label = String(r[key]);
     if (!groups.has(label)) groups.set(label, []);
@@ -92,15 +101,24 @@ export async function request<T>(
     );
   return response.json();
 }
-export function download(rows: Shipment[]) {
+export function download(rows: Job[]) {
   const columns = [
-    "shipment_id",
-    "shipment_month",
+    "job_no",
+    "booking_month",
     "zone",
-    "sales_rep_group",
-    "customer_group",
-    "shipment_type",
-    "tradelane",
+    "salesperson",
+    "customer",
+    "mode",
+    "branch",
+    "direction",
+    "origin",
+    "destination",
+    "status",
+    "invoice_date",
+    "payment_date",
+    "payment_days",
+    "unpaid_days",
+    "exceptions",
     "revenue_inr",
     "cost_inr",
     "gp_inr",
@@ -109,22 +127,31 @@ export function download(rows: Shipment[]) {
   ];
   const quote = (v: string | number) =>
     typeof v === "number"
-      ? v.toFixed(2)
+      ? String(v)
       : '"' + (/^[=+@\-]/.test(v) ? "'" : "") + v.replaceAll('"', '""') + '"';
   const lines = rows.map((r) => {
     const t = totals([r]);
     return [
-      r.shipment_id,
-      r.shipment_month,
+      r.job_no,
+      r.booking_month,
       r.zone,
-      r.sales_rep_group,
-      r.customer_group,
-      r.shipment_type,
-      r.tradelane,
-      t.revenue,
-      t.cost,
-      t.gp,
-      t.margin,
+      r.salesperson,
+      r.customer,
+      r.mode,
+      r.branch,
+      r.direction,
+      r.origin,
+      r.destination,
+      r.status,
+      r.invoice_date,
+      r.payment_date,
+      r.payment_days ?? "",
+      r.unpaid_days ?? "",
+      r.exceptions,
+      t.revenue.toFixed(2),
+      t.cost.toFixed(2),
+      t.gp.toFixed(2),
+      t.revenue ? Number.parseFloat(t.margin) : "",
       r.review_reasons,
     ]
       .map(quote)
@@ -136,7 +163,7 @@ export function download(rows: Shipment[]) {
       type: "text/csv",
     }),
   );
-  a.download = "shipment-selection.csv";
+  a.download = "job-selection.csv";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }

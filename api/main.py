@@ -12,63 +12,80 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def snapshot(folder):
-    def read(name):
-        return pd.read_csv(folder / (name + ".csv"), keep_default_na=False)
-
-    data = read("shipments_clean")
-    review = read("review_queue")
-    if not data.shipment_id.is_unique or not (
-        data.revenue_paise - data.cost_paise
-    ).equals(data.gp_paise):
-        raise ValueError("Shipment reconciliation failed")
-    if not set(review.shipment_id).issubset(data.shipment_id):
-        raise ValueError("Review queue does not match snapshot")
+    data = pd.read_csv(folder / "jobs_working.csv", keep_default_na=False)
+    impact = pd.read_csv(folder / "financial_impact_inr.csv")
+    duplicates = pd.read_csv(folder / "excluded_duplicates.csv")
+    if not data.job_no.is_unique or not (data.revenue_paise - data.cost_paise).equals(
+        data.gp_paise
+    ):
+        raise ValueError("Job reconciliation failed")
+    if not data.status.ne("Cancelled").equals(data.in_operating_totals):
+        raise ValueError("Check cancelled jobs")
+    active = data.loc[data.in_operating_totals].copy()
+    if len(data) + len(duplicates) != impact.iloc[0].jobs:
+        raise ValueError("Source row mismatch")
+    for group, stage in [(data, 2), (active, 4)]:
+        if len(group) != impact.iloc[stage].jobs:
+            raise ValueError("Job count mismatch")
+        for field in ("revenue", "cost", "gp"):
+            if group[field + "_paise"].sum() != round(
+                impact.iloc[stage][field + "_inr"] * 100
+            ):
+                raise ValueError("Financial snapshot mismatch")
+    queue = pd.read_csv(folder / "job_exceptions.csv")
+    if set(queue.job_no) != set(active.loc[active.exceptions.ne(""), "job_no"]):
+        raise ValueError("Check exception list")
+    for field in ["payment_days", "unpaid_days"]:
+        active[field] = pd.to_numeric(active[field].replace("", None)).astype("Int64")
     columns = [
-        "shipment_id",
-        "shipment_month",
+        "job_no",
+        "booking_month",
+        "branch",
         "zone",
-        "sales_rep_group",
-        "shipment_type",
-        "tradelane",
-        "customer_group",
+        "salesperson",
+        "customer",
+        "mode",
+        "direction",
+        "origin",
+        "destination",
         "revenue_paise",
         "cost_paise",
         "gp_paise",
+        "status",
+        "invoice_date",
+        "payment_date",
+        "payment_days",
+        "unpaid_days",
+        "exceptions",
+        "review_reasons",
     ]
-    flagged = read("flagged_records")
-    text_rows = flagged.issues.str.split(", ").apply(
-        lambda issues: "text_revenue" in issues
-    )
-    excluded = flagged.loc[~flagged.included]
-    summary = read("financial_summary")
-    if len(data) + len(excluded) != summary.iloc[0].rows:
-        raise ValueError("Source and final row counts differ")
-    for field in ["revenue", "cost", "gp"]:
-        retained = int(data[field + "_paise"].sum())
-        removed = int(excluded[field + "_paise"].sum())
-        if retained != round(
-            summary.iloc[-1][field + "_inr"] * 100
-        ) or retained + removed != round(summary.iloc[0][field + "_inr"] * 100):
-            raise ValueError("Snapshot totals differ from the financial report")
-    shipments = data[columns].merge(
-        review[["shipment_id", "review_reasons"]], how="left", validate="one_to_one"
-    )
+    report = (folder / "job_quality.md").read_text(encoding="utf-8")
+    issues = []
+    for line in report.splitlines():
+        if " | " in line:
+            parts = line.split(" | ")
+            if len(parts) == 4 and parts[1].isdigit():
+                issues.append(
+                    dict(
+                        issue=parts[0],
+                        count=int(parts[1]),
+                        examples=parts[2],
+                        decision=parts[3],
+                    )
+                )
+    if not issues:
+        raise ValueError("Missing branch review decisions")
     return {
-        "rows": shipments.fillna({"review_reasons": ""}).to_dict("records"),
-        "issues": read("quality_issues").to_dict("records"),
-        "summary": summary.to_dict("records"),
-        "textRevenue": int(flagged.loc[text_rows, "revenue_paise"].sum()) / 100,
-        "missingGP": int(flagged.loc[flagged.gp_raw.eq(""), "gp_paise"].sum()) / 100,
-        "examples": flagged[["excel_row", "shipment_id", "issues", "included"]].to_dict(
-            "records"
-        ),
+        "rows": active[columns].to_dict("records"),
+        "issues": issues,
+        "summary": impact.to_dict("records"),
     }
 
 
 @asynccontextmanager
 async def lifespan(app):
     app.state.snapshot = snapshot(
-        Path(os.getenv("SAR_DATA", ROOT / "outputs" / "phase2"))
+        Path(os.getenv("SAR_DATA", ROOT / "outputs" / "jobs-v1"))
     )
     crm.initialize()
     yield
@@ -78,8 +95,8 @@ app = FastAPI(title="SAR Operations", lifespan=lifespan)
 app.include_router(crm.router)
 
 
-@app.get("/api/shipments")
-def shipments():
+@app.get("/api/jobs")
+def jobs():
     return app.state.snapshot
 
 

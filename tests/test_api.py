@@ -78,19 +78,21 @@ class EnquiryTests(unittest.TestCase):
 
 
 @unittest.skipUnless(
-    os.getenv("SAR_DATA"), "Set SAR_DATA to test the private shipment API"
+    os.getenv("SAR_DATA"), "Set SAR_DATA to verify the private job snapshot"
 )
 class SnapshotTests(unittest.TestCase):
     def test_totals(self):
         with TestClient(app) as client:
-            response = client.get("/api/shipments")
+            response = client.get("/api/jobs")
             self.assertEqual(response.status_code, 200)
             data = response.json()
             rows = data["rows"]
-            self.assertEqual(len(rows), 198)
-            self.assertEqual(sum(r["revenue_paise"] for r in rows), 8749227516)
-            self.assertEqual(sum(r["gp_paise"] for r in rows), 2809390301)
-            self.assertEqual(sum(bool(r["review_reasons"]) for r in rows), 36)
-            self.assertEqual(len(data["examples"]), 87)
-            self.assertEqual(data["textRevenue"], 3989557.13)
-            self.assertEqual(data["missingGP"], 517044.25)
+            self.assertEqual(len(rows), 1385)
+            self.assertEqual(sum(r["revenue_paise"] for r in rows), 36135415941)
+            self.assertEqual(sum(r["gp_paise"] for r in rows), 5131699945)
+            self.assertEqual(sum(bool(r["exceptions"]) for r in rows), 209)
+            self.assertEqual(len(data["issues"]), 15)
+            days = [r["payment_days"] for r in rows if r["payment_days"] is not None]
+            self.assertEqual(len(days), 449)
+            self.assertAlmostEqual(sum(days) / len(days), 42.66, places=2)
+            self.assertEqual(sum(r["booking_month"] == "Unresolved" for r in rows), 1)

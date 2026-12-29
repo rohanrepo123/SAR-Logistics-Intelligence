@@ -1,42 +1,42 @@
 # SAR Logistics Intelligence
 
-Open **Dashboard** to compare sales reps and zones by revenue and gross profit. Use **Exceptions** to see the shipments that need investigation. **Data quality** shows examples and reconciles headline figures. **Enquiries** lists follow-ups and tracks each lead through New, Quoted, Won and Lost.
+Use **Dashboard** to filter by booking month, zone, branch, salesperson, mode and direction. The performance table groups by zone, branch or salesperson and sorts by revenue or GP. Select **Exceptions** to inspect losses, overdue invoices and delivered jobs that need billing. CSV export follows the selected filters, record search and exception view. **Data quality** covers the whole workbook. **Enquiries** tracks sales follow-ups.
 
-## Source coverage and decisions
+## Job dataset and financial bridge
 
-The brief describes about 1,500 freight jobs in a three-month CSV. The supplied workbook has 200 rows, spans a longer period and asks for a spreadsheet summary. I followed the web deliverable in the brief and used the fields available in the workbook.
+The replacement workbook matches the PDF's job schema. [02_jobs_audit.ipynb](02_jobs_audit.ipynb) documents the assumptions. The job pipeline uses the original workbook directly. All INR values below use estimated FX.
 
-| Stage | Rows | Revenue (INR) | Cost (INR) | Gross profit (INR) | GP % |
+| Stage | Jobs | Revenue (INR) | Cost (INR) | GP (INR) | GP % |
 |---|---:|---:|---:|---:|---:|
-| Parsed source | 200 | 88,248,592.01 | 59,955,657.77 | 28,292,934.24 | 32.06% |
-| Unique shipments | 198 | 87,492,275.16 | 59,398,372.15 | 28,093,903.01 | 32.11% |
+| Source | 1,530 | 371,488,559.31 | 318,367,229.89 | 53,121,329.42 | 14.30% |
+| Unique jobs | 1,500 | 363,708,359.41 | 312,142,159.96 | 51,566,199.45 | 14.18% |
+| Excluding 115 cancellations | 1,385 | 361,354,159.41 | 310,037,159.96 | 51,316,999.45 | 14.20% |
 
-- Eight text amounts restored ₹3,989,557.13 to the numeric revenue subtotal. Two identical copies inflated revenue by ₹756,316.85 and GP by ₹199,031.23. I kept the first copy with an audit trail. Conflicting versions of one ID stop the import.
-- All 196 supplied GP values matched revenue less cost. Four blank cells accounted for ₹517,044.25 of calculated GP before duplicate removal.
-- Six dates admit two readings. The monthly chart covers 192 shipments. ₹2,753,932.19 remains in overall revenue under Unresolved.
-- Six shipments lack a sales rep and two lack a customer. Grouping labels keep their amounts visible. I kept distinct zone codes for the same city because the workbook lacks a branch mapping.
-- The 36 shipments awaiting confirmation remain in financial totals. The quality page shows affected rows, decisions and checks that require booking, billing, payment or delivery details.
+- Exclude only later exact copies. A conflicting job number stops the run. Ten cancellations carry financial values. Branch finance should check reversals and any actual cancellation fees.
+- The workbook implies ₹83 per USD and ₹22.60 per AED. All 240 foreign amounts round-trip through the observed ₹10 pattern. These are workbook estimates. Confirm the effective rates with finance. Calculations store integer paise and compute aggregate GP % from total GP divided by total revenue.
+- Interpret text as day/month/year. For native Excel dates with day 9 through 12, trial a day/month reversal. This resolves 146 negative invoice-to-payment intervals. Eleven early invoices still need confirmation. One active booking falls outside September–November 2026. Its value stays under Unresolved.
+- The mean of 449 valid paid intervals is 42.66 days. Use 15 December 2026, the latest interpreted payment, as a provisional reporting cutoff. There are 20 negative-GP jobs, 175 unpaid invoices older than 60 days and 18 delivered jobs without invoices. The three categories overlap on 209 distinct jobs.
+- For all issues, example Excel row numbers, handling and branch follow-up, see **Data quality**. The private export job_quality.md contains the same review.
 
 ## First run from a fresh checkout
 
-Use Python 3.13, Node 22.12+ and pnpm. Obtain the workbook separately from the assignment owner. Keep the source, exports, executed notebook and CRM database private.
+Use Python 3.13, Node 22.12+ and pnpm. Obtain the replacement workbook from the assignment owner. Keep the source, exports, executed notebook and CRM database private.
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements-api.txt
-.venv\Scripts\python.exe -m shipments "D:\path\to\assignment.xlsx" outputs\phase2
+$env:SAR_JOBS_WORKBOOK = 'D:/AI Product Engineer Assignment_Dataset.xlsx'
+.venv\Scripts\python.exe -m jobs $env:SAR_JOBS_WORKBOOK outputs\jobs-v1
 pnpm --dir web install --frozen-lockfile
 pnpm --dir web build
 .venv\Scripts\python.exe -m uvicorn api.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open [the local app](http://127.0.0.1:8000). The API loads the snapshot at startup. See the [AI usage log](AI_USAGE.md) for development and review examples.
-
-For hosting, access decisions and final checks, see the [deployment checklist](DEPLOYMENT.md).
+Open [the local app](http://127.0.0.1:8000). The API checks counts and totals before serving /api/jobs. The [AI usage log](AI_USAGE.md) and [deployment checklist](DEPLOYMENT.md) describe review and release steps.
 
 ## Local operations app
 
-The verified snapshot belongs in outputs/phase2. To create it for the first time, follow the workbook instructions below. Use SAR_DATA to select a different snapshot directory. Restart the API after a snapshot change.
+The verified job snapshot belongs in outputs/jobs-v1. Create it using the jobs command above. Use SAR_DATA to select a different snapshot directory. Restart the API after a snapshot change.
 
 The current D: installation already has the frontend build and local API dependencies. From D:\SAR in PowerShell, start the app and open http://127.0.0.1:8000.
 
@@ -50,13 +50,15 @@ D:\Anaconda\python.exe -B -m uvicorn api.main:app --host 127.0.0.1 --port 8000
 
 For a fresh setup, install requirements-api.txt into a project Python environment and use that interpreter. Build the static UI from web with Node 22.12+ and pnpm using `pnpm install --frozen-lockfile` and `pnpm build`. FastAPI serves web/dist and the API together. For UI development, `pnpm dev` proxies API requests to port 8000.
 
-The dashboard calculates margin from summed gross profit and revenue. Month filters use shipment dates. Unresolved dates stay in total KPIs, with a separate filter for review. Zone labels come from the workbook. The data quality page reconciles the full source workbook independently of the current selection.
+The dashboard calculates margin from summed gross profit and revenue. Month filters use booking dates. Unresolved dates stay in total KPIs, with a separate filter for review. Zone labels come from the workbook. The data quality page reconciles the full source workbook independently of the current selection.
 
 Enquiries persist in .local/crm.sqlite3 by default. SAR_DB overrides that path. Open follow-ups use India time and exclude Won and Lost. This local version shares a single enquiry list. For production I would use Supabase PostgreSQL with a server-side DATABASE_URL and a restricted database role. The PostgreSQL adapter creates the table and enables row-level security. Before multi-user use, add Supabase Auth, store a verified owner ID, enforce ownership on reads and writes, and test isolation with two accounts. The current endpoints have no login. Keep the app on loopback while using private data.
 
-## Prepare the snapshot
+## Earlier shipment regression fixture
 
-Run from D:\SAR in PowerShell. The local Anaconda environment already contains the packages in requirements-test.txt. The command reads the original workbook and writes a new snapshot. Choose a fresh destination for each run. The pipeline rejects an existing destination and publishes the directory only after reloading and checking the CSVs.
+Use this only for the old notebook comparison. The live app reads outputs/jobs-v1.
+
+Run from D:\SAR in PowerShell. The local Anaconda environment already contains the packages in requirements-test.txt. The original shipment pipeline is retained for regression comparisons only. The command reads the earlier workbook and writes a new snapshot. Choose a fresh destination for each run. The pipeline rejects an existing destination and publishes the directory only after reloading and checking the CSVs.
 
 ```powershell
 $env:PYTHONNOUSERSITE = '1'
@@ -71,9 +73,9 @@ Use shipments_clean.csv for analysis. The _paise columns store integer hundredth
 
 The financial summary reconciles source rows, excluded copies and retained shipments. The quality report explains decisions and links to Excel row numbers. The flagged file records every issue and the review queue lists open questions on included shipments. Keep exports and executed notebook outputs private.
 
-## Verify against Phase 1
+## Regression checks
 
-With SAR_WORKBOOK set to the original assignment file, run the following from the same shell. The comparison runs the notebook in a fresh kernel with temporary exports, then compares all six files byte for byte. The fixed baseline applies to the original workbook. Leave SAR_WORKBOOK unset to run just the synthetic tests.
+Set SAR_WORKBOOK to the earlier workbook, SAR_JOBS_WORKBOOK to the replacement file and SAR_DATA to the job snapshot. The job test runs 02_jobs_audit in a fresh kernel and compares all nine exports. The earlier shipment test runs independently. The comparison runs the notebook in a fresh kernel with temporary exports, then compares all six files byte for byte. The fixed baseline applies to the original workbook.
 
 ```powershell
 $env:JUPYTER_RUNTIME_DIR = 'D:\SAR\.local\runtime'
@@ -85,7 +87,7 @@ $env:XDG_CACHE_HOME = 'D:\SAR\.local\cache'
 D:\Anaconda\python.exe -B -m unittest discover -s tests -v
 ```
 
-Install requirements-test.txt for the full suite. Set SAR_DATA to the original cleaned directory for the API totals check. With both private inputs available the suite runs 12 tests. For a synthetic-only run, leave both SAR_WORKBOOK and SAR_DATA unset. The notebook assumes a D: working directory and Python kernel.
+Install requirements-test.txt for the full suite. Set SAR_DATA to the job snapshot directory for the API totals check. With both workbooks and the job snapshot available the suite runs 16 tests. For a synthetic-only run, leave SAR_WORKBOOK, SAR_JOBS_WORKBOOK and SAR_DATA unset. The notebook assumes a D: working directory and Python kernel.
 
 ## Browser check
 
@@ -93,12 +95,12 @@ Build web/dist, install Chrome and set SAR_DATA to the snapshot directory. The t
 
 ```powershell
 $env:SAR_PYTHON = (Resolve-Path .venv\Scripts\python.exe).Path
-$env:SAR_DATA = (Resolve-Path outputs\phase2).Path
+$env:SAR_DATA = (Resolve-Path outputs\jobs-v1).Path
 pnpm --dir web test:browser
 ```
 
 ## With another week
 
-1. Ask two branches to confirm the six dates, the origin code and missing owners. Measure how the corrections change monthly and salesperson rankings.
-2. Request the job extract described in the brief. Check invoice and payment chronology and agree on the ageing cutoff before adding collections KPIs.
+1. Confirm ambiguous native Excel dates and branch zone assignments, then compare monthly rankings.
+2. Obtain finance-approved exchange rates, an explicit reporting cutoff and cancellation policy. Reconcile operating GP with the ledger.
 3. Add per-owner access and test it across two accounts. Observe a zonal head using the filters and exceptions in a timed review.

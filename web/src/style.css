@@ -1,4 +1,30 @@
 @import "tailwindcss";
+@media (min-width: 961px) and (max-width: 1220px) {
+  main .filters {
+    flex-wrap: wrap;
+  }
+  main .filters label {
+    flex: 1 1 24%;
+  }
+}
+main .metric {
+  padding-inline: 16px;
+}
+main .metric strong {
+  font-size: clamp(21px, 2vw, 31px);
+}
+main button[aria-pressed="true"] {
+  background: #e6eeff;
+  color: #1d42c4;
+}
+main table td:last-child {
+  max-width: 340px;
+  white-space: normal;
+}
+section.panel.p-5 p {
+  margin-top: 12px;
+  line-height: 1.6;
+}
 :root {
   font-family: Inter, "Segoe UI", Arial, sans-serif;
   color: #17243b;

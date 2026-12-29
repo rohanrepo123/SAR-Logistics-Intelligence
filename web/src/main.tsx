@@ -32,7 +32,7 @@ import {
 } from "lucide-react";
 import {
   DataSet,
-  Shipment,
+  Job,
   money,
   compact,
   month,
@@ -48,22 +48,24 @@ import "./style.css";
 const tabs = ["Dashboard", "Data quality", "Enquiries"];
 const icons = [LayoutDashboard, ClipboardCheck, UsersRound];
 const filters = [
-  ["shipment_month", "All months", CalendarDays],
+  ["booking_month", "All months", CalendarDays],
   ["zone", "All zones", MapPin],
-  ["sales_rep_group", "All sales reps", UserRound],
-  ["shipment_type", "All load types", Container],
-  ["tradelane", "All trade lanes", Route],
+  ["branch", "All branches", MapPin],
+  ["salesperson", "All salespeople", UserRound],
+  ["mode", "All modes", Container],
+  ["direction", "All directions", Route],
 ] as const;
 const dimensions = {
-  sales_rep_group: "Sales rep",
+  salesperson: "Salesperson",
   zone: "Zone",
-  customer_group: "Customer",
-  tradelane: "Trade lane",
-  shipment_type: "Load type",
+  branch: "Branch",
+  customer: "Customer",
+  mode: "Mode",
+  direction: "Direction",
 };
 
-function Ranking({ rows }: { rows: Shipment[] }) {
-  const [by, setBy] = useState<keyof typeof dimensions>("sales_rep_group");
+function Ranking({ rows }: { rows: Job[] }) {
+  const [by, setBy] = useState<keyof typeof dimensions>("salesperson");
   const [sort, setSort] = useState<
     "count" | "revenue" | "cost" | "gp" | "margin"
   >("revenue");
@@ -103,15 +105,7 @@ function Ranking({ rows }: { rows: Shipment[] }) {
                         setSort(k);
                       }}
                     >
-                      {
-                        [
-                          "Shipments",
-                          "Revenue",
-                          "Cost",
-                          "Gross profit",
-                          "GP %",
-                        ][i]
-                      }{" "}
+                      {["Jobs", "Revenue", "Cost", "Gross profit", "GP %"][i]}{" "}
                       {k === sort ? (
                         descending ? (
                           "↓"
@@ -145,13 +139,13 @@ function Ranking({ rows }: { rows: Shipment[] }) {
   );
 }
 
-function Trend({ rows }: { rows: Shipment[] }) {
+function Trend({ rows }: { rows: Job[] }) {
   const [metric, setMetric] = useState<"revenue" | "gp">("revenue");
-  const series = grouped(rows, "shipment_month")
+  const series = grouped(rows, "booking_month")
     .filter((r) => r.name !== "Unresolved")
     .sort((a, b) => a.name.localeCompare(b.name));
   const zones = grouped(rows, "zone").sort((a, b) => b[metric] - a[metric]);
-  const pending = totals(rows.filter((r) => r.shipment_month === "Unresolved"));
+  const pending = totals(rows.filter((r) => r.booking_month === "Unresolved"));
   const max = Math.max(...zones.map((z) => Math.abs(z[metric])), 1);
   return (
     <div className="grid lg:grid-cols-[1.7fr_1fr] gap-5 mb-5">
@@ -227,8 +221,8 @@ function Trend({ rows }: { rows: Shipment[] }) {
         {!!pending.count && (
           <p className="note">
             <CalendarDays size={15} />
-            {pending.count} unresolved dates · {money(pending.revenue)} included
-            outside the monthly chart
+            {pending.count} with unresolved month · {money(pending.revenue)}{" "}
+            included outside the monthly chart
           </p>
         )}
       </section>
@@ -274,13 +268,33 @@ function Dashboard({ data }: { data: DataSet }) {
   const [chosen, set] = useState<Record<string, string>>({});
   const [review, setReview] = useState(false);
   const [query, search] = useState("");
+  const [limit, show] = useState(50);
   const rows = data.rows.filter((r) =>
     filters.every(([k]) => !chosen[k] || chosen[k] === r[k]),
   );
   const stats = totals(rows);
-  const exceptions = rows.filter((r) => r.review_reasons || r.gp_paise < 0);
-  const matches = (review ? exceptions : rows).filter((r) =>
-    [r.shipment_id, r.customer_group, r.sales_rep_group, r.review_reasons]
+  const exceptions = rows.filter((r) => r.exceptions);
+  const [reason, selectReason] = useState("");
+  const available = [
+    ...new Set(exceptions.flatMap((r) => r.exceptions.split(", "))),
+  ];
+  const matches = (
+    review
+      ? exceptions.filter(
+          (r) => !reason || r.exceptions.split(", ").includes(reason),
+        )
+      : rows
+  ).filter((r) =>
+    [
+      r.job_no,
+      r.customer,
+      r.salesperson,
+      r.review_reasons,
+      r.exceptions,
+      r.branch,
+      r.origin,
+      r.destination,
+    ]
       .join(" ")
       .toLowerCase()
       .includes(query.toLowerCase()),
@@ -289,14 +303,23 @@ function Dashboard({ data }: { data: DataSet }) {
     ["Revenue", compact(stats.revenue), IndianRupee, money(stats.revenue)],
     ["Gross profit", compact(stats.gp), ChartNoAxesCombined, money(stats.gp)],
     ["GP margin", stats.margin, Percent, "Gross profit ÷ revenue"],
-    ["Shipments", stats.count, Package, "Unique shipment IDs"],
+    ["Jobs", stats.count, Package, "Distinct jobs excluding cancellations"],
+    [
+      "Avg. payment time",
+      stats.days,
+      CalendarDays,
+      stats.paid + " paid jobs · invoice to payment",
+    ],
   ] as const;
   return (
     <>
       <div className="title">
         <div>
-          <h1>Sales overview</h1>
-          <p>Shipment revenue and profitability · INR</p>
+          <h1>Freight overview</h1>
+          <p>
+            Excludes cancellations · Estimated INR and dates · Ageing at 15 Dec
+            2026
+          </p>
         </div>
         <button
           className="primary"
@@ -314,31 +337,43 @@ function Dashboard({ data }: { data: DataSet }) {
             <select
               aria-label={label}
               value={chosen[k] || ""}
-              onChange={(e) => set({ ...chosen, [k]: e.target.value })}
+              onChange={(e) => {
+                set({ ...chosen, [k]: e.target.value });
+                selectReason("");
+                show(50);
+              }}
             >
               <option value="">{label}</option>
               {[...new Set(data.rows.map((r) => r[k]))].sort().map((v) => (
                 <option key={v} value={v}>
-                  {k === "shipment_month" ? month(v) : v}
+                  {k === "booking_month" ? month(v) : v}
                 </option>
               ))}
             </select>
             <ChevronDown size={14} />
           </label>
         ))}
-        <button onClick={() => set({})}>
+        <button
+          onClick={() => {
+            set({});
+            show(50);
+            selectReason("");
+            search("");
+            setReview(false);
+          }}
+        >
           <RotateCcw size={15} />
           Reset
         </button>
       </div>
       {!rows.length ? (
         <section className="panel p-10 text-center">
-          No shipments match these filters.{" "}
+          No jobs match these filters.{" "}
           <button onClick={() => set({})}>Clear filters</button>
         </section>
       ) : (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-5">
             {cards.map(([name, value, Icon, title]) => (
               <section key={name} className="panel metric" title={title}>
                 <div>
@@ -355,31 +390,73 @@ function Dashboard({ data }: { data: DataSet }) {
           <Ranking rows={rows} />
           <section className="panel">
             <div className="panelHead flex-wrap">
-              <h2>Shipment records</h2>
+              <h2>Job records</h2>
               <label className="search">
                 <Search size={15} />
                 <input
-                  aria-label="Search shipments"
-                  placeholder="Search ID, customer or rep"
+                  aria-label="Search jobs"
+                  placeholder="Search job, customer or rep"
                   value={query}
-                  onChange={(e) => search(e.target.value)}
+                  onChange={(e) => {
+                    show(50);
+                    search(e.target.value);
+                  }}
                 />
               </label>
-              <button aria-pressed={review} onClick={() => setReview(!review)}>
+              <button
+                aria-pressed={review}
+                onClick={() => {
+                  setReview(!review);
+                  show(50);
+                  selectReason("");
+                  search("");
+                }}
+              >
                 <TriangleAlert size={15} />
                 Exceptions ({exceptions.length})
               </button>
             </div>
+            {review && (
+              <div className="px-5 pb-4 flex gap-2 flex-wrap">
+                <button
+                  aria-pressed={!reason}
+                  onClick={() => {
+                    selectReason("");
+                    show(50);
+                  }}
+                >
+                  All ({exceptions.length})
+                </button>
+                {available.map((x) => (
+                  <button
+                    key={x}
+                    aria-pressed={x === reason}
+                    onClick={() => {
+                      selectReason(x);
+                      show(200);
+                    }}
+                  >
+                    {words(x)} (
+                    {exceptions.filter((r) => r.exceptions.includes(x)).length})
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="scroll max-h-96">
               <table>
                 <thead>
                   <tr>
                     {[
-                      "Shipment",
+                      "Job",
                       "Month",
                       "Customer",
-                      "Sales rep",
-                      "Trade lane",
+                      "Salesperson",
+                      "Branch",
+                      "Route",
+                      "Status",
+                      "Invoice",
+                      "Payment",
+                      "Unpaid days",
                       "Revenue",
                       "GP",
                       "Review",
@@ -389,19 +466,42 @@ function Dashboard({ data }: { data: DataSet }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {matches.map((r) => (
-                    <tr key={r.shipment_id}>
-                      <td>{r.shipment_id}</td>
-                      <td>{month(r.shipment_month)}</td>
-                      <td>{r.customer_group}</td>
-                      <td>{r.sales_rep_group}</td>
-                      <td>{r.tradelane}</td>
+                  {matches.slice(0, limit).map((r) => (
+                    <tr key={r.job_no}>
+                      <td title={"Source checks: " + words(r.review_reasons)}>
+                        {r.job_no}
+                      </td>
+                      <td>{month(r.booking_month)}</td>
+                      <td>{r.customer}</td>
+                      <td>{r.salesperson}</td>
+                      <td>{r.branch}</td>
+                      <td>
+                        {r.origin} → {r.destination}
+                      </td>
+                      <td>{r.status}</td>
+                      <td>{r.invoice_date || "—"}</td>
+                      <td>{r.payment_date || "—"}</td>
+                      <td>{r.unpaid_days ?? "—"}</td>
                       <td>{money(r.revenue_paise / 100)}</td>
                       <td>{money(r.gp_paise / 100)}</td>
                       <td>
                         {[
-                          words(r.review_reasons),
-                          r.gp_paise < 0 ? "negative GP" : "",
+                          words(r.exceptions),
+                          words(r.review_reasons)
+                            .split(", ")
+                            .filter(
+                              (x) =>
+                                ![
+                                  "negative gp",
+                                  "delivered no invoice",
+                                  "foreign currency",
+                                  "date interpretation changes",
+                                  "invoice before booking",
+                                  "payment before invoice",
+                                  "payment before booking",
+                                ].includes(x),
+                            )
+                            .join(", "),
                         ]
                           .filter(Boolean)
                           .join(", ") || "—"}
@@ -411,6 +511,14 @@ function Dashboard({ data }: { data: DataSet }) {
                 </tbody>
               </table>
               {!matches.length && <p className="p-6">No matching records.</p>}
+              {matches.length > limit && (
+                <button
+                  className="mx-auto p-4"
+                  onClick={() => show(limit + 100)}
+                >
+                  Show more · {limit} of {matches.length}
+                </button>
+              )}
             </div>
           </section>
         </>
@@ -420,21 +528,21 @@ function Dashboard({ data }: { data: DataSet }) {
 }
 
 function Quality({ data }: { data: DataSet }) {
+  const [before, , unique, , after] = data.summary;
   return (
     <>
       <div className="title">
         <div>
           <h1>Data quality</h1>
           <p>
-            Full workbook · {data.examples.length} flagged source rows ·{" "}
-            {data.rows.filter((x) => x.review_reasons).length} shipments
-            awaiting review
+            Whole workbook · {before.jobs} rows · {unique.jobs} unique jobs ·{" "}
+            {after.jobs} in operating totals
           </p>
         </div>
       </div>
       <section className="panel mb-5">
         <div className="panelHead">
-          <h2>Financial reconciliation</h2>
+          <h2>Revenue and GP reconciliation</h2>
         </div>
         <div className="scroll">
           <table>
@@ -442,84 +550,73 @@ function Quality({ data }: { data: DataSet }) {
               <tr>
                 {[
                   "Stage",
-                  "Rows",
+                  "Jobs",
                   "Revenue",
                   "Cost",
                   "Gross profit",
                   "GP %",
-                ].map((h) => (
-                  <th key={h}>{h}</th>
+                ].map((k) => (
+                  <th key={k}>{k}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {data.summary.map((s) => (
-                <tr key={s.stage}>
-                  <td>{s.stage}</td>
-                  <td>{s.rows}</td>
-                  <td>{money(s.revenue_inr)}</td>
-                  <td>{money(s.cost_inr)}</td>
-                  <td>{money(s.gp_inr)}</td>
-                  <td>{s.gp_pct == null ? "—" : s.gp_pct.toFixed(2) + "%"}</td>
+              {data.summary.map((r) => (
+                <tr key={r.stage}>
+                  <td>{r.stage}</td>
+                  <td>{r.jobs}</td>
+                  <td>{money(r.revenue_inr)}</td>
+                  <td>{money(r.cost_inr)}</td>
+                  <td>{money(r.gp_inr)}</td>
+                  <td>{r.gp_pct == null ? "—" : r.gp_pct.toFixed(2) + "%"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
         <p className="note">
-          Both stages include INR text amounts and calculate GP from revenue
-          less cost. Each identical shipment counts once in the final totals.
+          Deduct the copies and cancellations shown above. Revenue falls by{" "}
+          {money(before.revenue_inr - after.revenue_inr)} and GP by{" "}
+          {money(before.gp_inr - after.gp_inr)}.
         </p>
       </section>
-      <section className="panel mb-5 p-5">
-        <h2>Impact on the original figures</h2>
+      <section className="panel p-5 mb-5">
+        <h2>Reporting assumptions</h2>
         <p>
-          Adding numeric revenue cells alone gives{" "}
-          {money(data.summary[0].revenue_inr - data.textRevenue)}. Reading the
-          text amounts restores {money(data.textRevenue)} before duplicate
-          removal.
+          We estimated ₹83 per USD and ₹22.60 per AED using the ₹10 pattern in
+          INR amounts. All 240 foreign values fit these rates. Finance
+          confirmation is pending.
         </p>
         <p>
-          Populated GP cells total{" "}
-          {money(data.summary[0].gp_inr - data.missingGP)}. Revenue less cost
-          recovers {money(data.missingGP)} on rows with missing GP.
+          Reversing day and month on suspect Excel dates reduced payments before
+          invoice from 146 to zero. Eleven invoices still precede booking. One
+          active job has an unresolved booking month. All-period totals retain
+          it.
         </p>
         <p>
-          Ask branches to confirm dates, customer names, sales owners and
-          unusual origin codes. These shipments stay in financial totals.
+          Payment time uses nonnegative paid intervals. Unpaid invoices age from
+          their invoice date to 15 December 2026, the latest observed payment in
+          this interpretation. The ageing cutoff and the September–November
+          booking window are provisional.
+        </p>
+        <p>
+          Cancelled jobs remain in the audit. Branch rankings retain the
+          submitted zone when a branch appears in multiple zones.
         </p>
       </section>
-      <section className="panel mb-5">
+      <section className="panel">
         <div className="panelHead">
-          <h2>Findings and decisions</h2>
+          <h2>Issues and branch follow-up</h2>
         </div>
-        {data.issues
-          .filter((i) => i.source_rows)
-          .map((i) => (
-            <details key={i.issue}>
-              <summary>
-                {words(i.issue)} · {i.source_rows} source rows
-              </summary>
-              <p>{i.decision}</p>
-              <p>
-                Excel examples:{" "}
-                {data.examples
-                  .filter((x) => x.issues.split(", ").includes(i.issue))
-                  .slice(0, 3)
-                  .map((x) => x.shipment_id + " (row " + x.excel_row + ")")
-                  .join(", ")}
-              </p>
-            </details>
-          ))}
-      </section>
-      <section className="panel p-6">
-        <h2>Coverage limits</h2>
-        <p>
-          Shipment date, zone and load type are available. Booking date, branch,
-          transport mode and direction need confirmation. Invoice dates, payment
-          dates and delivery status are missing, so collection time, overdue
-          invoices and delivered jobs without invoices are unavailable.
-        </p>
+        {data.issues.map((i) => (
+          <details key={i.issue}>
+            <summary>
+              {i.issue} ({i.count})
+            </summary>
+            <p>{i.decision}</p>
+            <p>Workbook rows: {i.examples || "—"}</p>
+          </details>
+        ))}
       </section>
     </>
   );
@@ -529,7 +626,7 @@ function App() {
   const [data, save] = useState<DataSet>();
   const [error, fail] = useState("");
   useEffect(() => {
-    request<DataSet>("shipments")
+    request<DataSet>("jobs")
       .then(save)
       .catch((e) => fail(e.message));
   }, []);
@@ -560,15 +657,19 @@ function App() {
         </div>
       </header>
       <main className="wrap">
-        {data && <div hidden={page !== 0}><Dashboard data={data} /></div>}
+        {data && (
+          <div hidden={page !== 0}>
+            <Dashboard data={data} />
+          </div>
+        )}
         {page === 2 ? (
           <Enquiries />
         ) : error ? (
           <p role="alert">{error}</p>
         ) : !data ? (
-          <p>Loading shipments…</p>
-        ) : page === 1 && (
-          <Quality data={data} />
+          <p>Loading jobs…</p>
+        ) : (
+          page === 1 && <Quality data={data} />
         )}
       </main>
     </>
